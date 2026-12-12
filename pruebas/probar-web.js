@@ -124,8 +124,33 @@ function crearWeb(supa) {
   await paso('si algo falla a mitad, no se guarda nada', async () => {
     const antes = JSON.stringify(supa.t);
     await assert.rejects(W.llamar('guardarFotoEquipo_', 999, { id: '', url: 'u' }), /La web no sabe/);
-    await assert.rejects(W.llamar('enviarALista', [{ nombre: 'sal' }], 'X', 'JD'), /todavía no está en Supabase/);
     assert.strictEqual(JSON.stringify(supa.t), antes);
+  });
+  await paso('«A la lista de la compra»: reactiva lo que ya estaba en la Lista Super y añade lo nuevo al final', async () => {
+    const cols = {}; ['id', 'lista', 'nombre', 'categoria', 'estado', 'cantidad', 'nota', 'veces', 'actualizado', 'por', 'supermercado', 'foto', 'prioridad',
+      'congelado', 'bolsa', 'cajon', 'quien', 'cuando', 'stock', 'minimo', 'ideal', 'nivel', 'reponer'].forEach(c => { cols[c] = 'text'; }); cols.pos = 'int';
+    supa.esquema.compra_productos = { pk: 'id', cols: cols };
+    supa.t.compra_productos = [
+      { id: 'p1', lista: 'super', nombre: 'Aceite de oliva', estado: 'historial', veces: '3', pos: 2 },
+      { id: 'p2', lista: 'super', nombre: 'sal', estado: 'lista', veces: '1', pos: 3 },
+      { id: 'p3', lista: 'despensa', nombre: 'Huevos', estado: 'lista', veces: '1', pos: 7 },
+      { id: 'p4', lista: 'super', nombre: 'limón', estado: 'tachado', veces: '1', pos: 4 }
+    ].map(r => Object.assign(Object.fromEntries(Object.keys(cols).map(c => [c, null])), r));
+    const antes = JSON.stringify(supa.t.cooking_recetas);
+    const r = limpio(await W.llamar('enviarALista', [{ nombre: 'aceite de  OLIVA' }, { nombre: 'Sal' }, { nombre: 'huevos', detalle: '2 ud' }, { nombre: 'Huevos' }, { nombre: 'Limon' }],
+      'Tortilla', 'Toñi'));
+    assert.deepStrictEqual(r, { nuevos: 1, reactivados: 2, yaEstaban: 2 });
+    const P = supa.t.compra_productos, por = id => P.find(x => x.id === id);
+    assert.strictEqual(por('p1').estado, 'lista'); assert.strictEqual(por('p1').veces, '4'); assert.strictEqual(por('p1').quien, 'Toñi');
+    assert.strictEqual(por('p1').nota, 'Receta: Tortilla'); assert.match(por('p1').cuando, /^\d{13}$/);
+    assert.strictEqual(por('p2').veces, '1');                                      // ya estaba pendiente: no se toca
+    assert.strictEqual(por('p3').lista, 'despensa'); assert.strictEqual(por('p3').estado, 'lista');   // la Despensa no cuenta
+    assert.strictEqual(por('p4').estado, 'lista'); assert.strictEqual(por('p4').veces, '2');
+    const nuevo = P.find(x => !['p1', 'p2', 'p3', 'p4'].includes(x.id));
+    assert.match(nuevo.id, /^p[0-9a-f]{7}$/);
+    assert.deepStrictEqual([nuevo.lista, nuevo.nombre, nuevo.estado, nuevo.cantidad, nuevo.veces, nuevo.nota, nuevo.quien, nuevo.por, nuevo.pos],
+      ['super', 'huevos', 'lista', '1', '1', 'Receta: Tortilla (2 ud)', 'Toñi', 'Toñi', 8]);
+    assert.strictEqual(JSON.stringify(supa.t.cooking_recetas), antes);                 // Cooking no cambia
   });
   await paso('lo que guarda otro de casa entra en tiempo real', async () => {
     const fila = { id: 99, receta_id: 1, persona: 'Alba', tipo: 'favorita', texto: null, valoracion: null, fecha: '2026-12-12', pos: null };

@@ -1099,9 +1099,44 @@ function subirFotoEquipo(id, base64, mime) {
 }
 function fotoEquipoDesdeEnlace(id, url) { return fotoDeEnlace_(url).then(function (a) { return guardarFotoEquipo_(id, a); }); }
 
-/* ---------- 🛒 Lista de la compra: está pasando a Supabase ---------- */
-function enviarALista() {
-  throw new Error('La Lista de la compra todavía no está en Supabase. De momento, añade los ingredientes desde la app de siempre.');
+/* ---------- 🛒 Lista de la compra: directo a su tabla de Supabase (compra_productos) ----------
+ * La misma lógica que enviarALista de Código.gs: si el producto ya está en la «Lista Super» lo vuelve a poner como pendiente;
+ * si no, lo añade al final. Guarda quién lo pide (quien/cuando) para que salga con su carita en la Lista.
+ * Todo se guarda como texto, igual que lo guarda la app de la Lista. */
+var COMPRA_ = 'compra_productos';
+function enviarALista(items, receta, persona) {
+  return rest_('GET', COMPRA_ + '?select=*&order=pos.asc.nullslast,id.asc').then(function (t) {
+    var filas = JSON.parse(t || '[]'), ahora = Date.now(), mapa = {}, maxPos = 1;
+    filas.forEach(function (r) {
+      if (Number(r.pos) > maxPos) maxPos = Number(r.pos);
+      if (r.lista !== 'super') return;
+      var k = nl_(r.nombre); if (k && !mapa[k]) mapa[k] = r;
+    });
+    var nuevos = 0, reactivados = 0, yaEstaban = 0, cambios = [], altas = [], vistos = {};
+    (items || []).forEach(function (it) {
+      var k = nl_(it.nombre); if (!k) return;
+      var r = mapa[k];
+      var nota = 'Receta: ' + receta + (it.detalle ? ' (' + it.detalle + ')' : '');
+      if (r) {
+        if (r.estado === 'lista' || vistos[k]) { yaEstaban++; return; }
+        vistos[k] = 1;
+        var c = { id: r.id, estado: 'lista', actualizado: String(ahora), veces: String((Number(r.veces) || 0) + 1), nota: nota };
+        if (persona) { c.por = persona; c.quien = persona; c.cuando = String(ahora); }
+        cambios.push(c); reactivados++;
+      } else if (vistos[k]) { yaEstaban++; }
+      else {
+        vistos[k] = 1;
+        altas.push({ id: 'p' + Utilities.getUuid().replace(/-/g, '').slice(0, 7), lista: 'super', nombre: String(it.nombre), categoria: null, estado: 'lista',
+          cantidad: '1', nota: nota, veces: '1', actualizado: String(ahora), por: persona || null, supermercado: null, quien: persona || null,
+          cuando: persona ? String(ahora) : null, pos: ++maxPos });
+        nuevos++;
+      }
+    });
+    var p = Promise.resolve();
+    if (cambios.length) p = p.then(function () { return rest_('POST', COMPRA_ + '?on_conflict=id', cambios, { Prefer: 'resolution=merge-duplicates,return=minimal' }); });
+    if (altas.length) p = p.then(function () { return rest_('POST', COMPRA_, altas, { Prefer: 'return=minimal' }); });
+    return p.then(function () { return { nuevos: nuevos, reactivados: reactivados, yaEstaban: yaEstaban }; });
+  });
 }
 
 /* ---------- Cargar de Supabase ---------- */
