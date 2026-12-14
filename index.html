@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<script>/*build:1797097985*/(function(){try{var B="1797097985";fetch(location.pathname,{cache:"no-cache"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/\/\*build:(\d+)\*\//);if(m&&m[1]!==B&&sessionStorage.getItem("cook_rec")!==m[1]){sessionStorage.setItem("cook_rec",m[1]);location.reload()}}).catch(function(){})}catch(e){}})();</script>
+<script>/*build:1797240599*/(function(){try{var B="1797240599";fetch(location.pathname,{cache:"no-cache"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/\/\*build:(\d+)\*\//);if(m&&m[1]!==B&&sessionStorage.getItem("cook_rec")!==m[1]){sessionStorage.setItem("cook_rec",m[1]);location.reload()}}).catch(function(){})}catch(e){}})();</script>
 <link rel="preconnect" href="https://drive.google.com">
 <link rel="preconnect" href="https://lh3.googleusercontent.com" crossorigin>
 <title>Cooking</title>
@@ -218,7 +218,9 @@ function esFav(id,p){p=p||YO;return notasDe(id).some(n=>n.tipo==='favorita'&&n.p
 /* Personas que tienen esta receta como favorita (en el orden de Config) */
 function favsDe(id){const fs=notasDe(id).filter(n=>n.tipo==='favorita').map(n=>n.persona);return cfgL('personas').filter(p=>fs.indexOf(p)>=0)}
 function yLista(a){return a.length<2?a.join(''):a.slice(0,-1).join(', ')+' y '+a[a.length-1]}
-function cajaQ(id,val,ph,onin,onx){return '<div class="qbox"><input id="'+id+'" placeholder="'+ph+'" value="'+esc(val)+'" oninput="'+onin+';$(\''+id+'x\').style.display=this.value?\'\':\'none\'"><button type="button" class="qx" id="'+id+'x" title="Borrar búsqueda" style="'+(val?'':'display:none')+'" onclick="'+onx+';$(\''+id+'\').value=\'\';this.style.display=\'none\';$(\''+id+'\').focus()">✕</button></div>'}
+/* Caja de búsqueda: ✕ para borrar, botón T (solo títulos, igual que escribir t: delante) y búsquedas recientes debajo */
+function cajaQ(id,val,ph,onin,onx){const on=QT_RE.test(val);return '<div class="qbox"><input id="'+id+'" placeholder="'+ph+'" value="'+esc(val)+'" oninput="'+onin+';$(\''+id+'x\').style.display=this.value?\'\':\'none\'"><button type="button" class="qx" id="'+id+'x" title="Borrar búsqueda" style="'+(val?'':'display:none')+'" onclick="'+onx+';$(\''+id+'\').value=\'\';this.style.display=\'none\';qSync(\''+id+'\');$(\''+id+'\').focus()">✕</button><div class="qrec" id="'+id+'r"></div></div>'+
+  '<button type="button" class="qtit'+(on?' on':'')+'" id="'+id+'t" aria-pressed="'+on+'" title="Buscar solo en los títulos (o escribe t: delante)" onmousedown="event.preventDefault()" onclick="qTit(\''+id+'\')">T<span class="lg"> Solo títulos</span></button>'}
 function vecesHecha(id,p){return notasDe(id).filter(n=>n.tipo==='hecha'&&(!p||n.persona===p)).length}
 /* Qué le falta a una receta para estar completa */
 function faltan(r){const f=[];
@@ -368,8 +370,10 @@ function textoBusqueda(r){
   const ing=hijos('ingredientes',r.id).map(i=>i.ingrediente).join(' ');
   const met=hijos('metodos',r.id).map(m=>m.metodo).join(' ');
   const eq=typeof eqDe==='function'?lista(r.equipo).map(eqDe).filter(Boolean).map(e=>e.nombre+' '+(e.tipo||'')).join(' '):'';
-  r._v=D._v;r._n=norm(['r-'+r.id+' r'+r.id,r.nombre,r.descripcion,enlaces(r.enlaces).map(e=>e.t).join(' '),r.grupos,r.cocina,verDe(r),ing,r.aparatos,met,r.momentos,r.utensilios,r.dificultad,r.por,eq].map(x=>x==null?'':x).join(' '));return r._n;
+  r._v=D._v;r._n=norm(['r-'+r.id+' r'+r.id,r.nombre,r.descripcion,enlaces(r.enlaces).map(e=>e.t).join(' '),r.grupos,r.cocina,verDe(r),ing,r.aparatos,met,r.momentos,r.utensilios,r.dificultad,r.por,eq].map(x=>x==null?'':x).join(' ')).replace(/\s+/g,' ');return r._n;
 }
+/* 🔤 Solo títulos: el código y el nombre de la receta */
+function tituloBusqueda(r){return norm('r-'+r.id+' r'+r.id+' '+r.nombre).replace(/\s+/g,' ')}
 /* Ingredientes de la receta que coinciden con alguna de las palabras buscadas */
 function coincideIng(r,W){
   return hijos('ingredientes',r.id).filter(i=>{const n=norm(i.ingrediente);return W.some(x=>x.vs.some(v=>n.indexOf(v)>=0))}).map(i=>i.ingrediente);
@@ -378,15 +382,75 @@ function coincideIng(r,W){
 /* Palabras de relleno: ni filtran ni se marcan */
 const STOP_Q={a:1,al:1,con:1,de:1,del:1,e:1,el:1,en:1,la:1,las:1,lo:1,los:1,o:1,para:1,por:1,u:1,un:1,una:1,y:1};
 /* Cada palabra con sus variantes de singular/plural: «garbanzos» también encuentra «garbanzo» */
-function palabrasQ(q){
-  const t=norm(q).trim();if(!t)return [];
-  let ws=[...new Set(t.split(/[\s,]+/).filter(w=>w&&!STOP_Q[w]&&(w.length>1||/\d/.test(w))))];
-  if(!ws.length)ws=[t];
-  return ws.map(w=>{const vs=[w];
-    if(w.length>=5&&/es$/.test(w))vs.push(w.slice(0,-2));
-    if(w.length>=4&&/s$/.test(w))vs.push(w.slice(0,-1));
-    return {w:w,vs:vs}});
-}
+function variantesQ(w){const vs=[w];
+  if(w.length>=5&&/es$/.test(w))vs.push(w.slice(0,-2));
+  if(w.length>=4&&/s$/.test(w))vs.push(w.slice(0,-1));
+  return vs}
+/* 🔎 Cómo se escribe una búsqueda: t: delante = solo en los títulos; palabras sueltas; "frase exacta" entre comillas;
+   -palabra (o -"frase") quita lo que la tenga. Devuelve {tit, W: palabras que se buscan, N: las que se quitan, q: el texto sin t:} */
+const QT_RE=/^\s*t:\s*/i;
+function analizaQ(q){
+  q=String(q||'');const P={tit:false,W:[],N:[],q:''};
+  if(QT_RE.test(q)){P.tit=true;q=q.replace(QT_RE,'')}
+  P.q=q;
+  const re=/(-?)"([^"]*)"?|(\S+)/g;let m,si=[];
+  while((m=re.exec(q))){let neg=!!m[1];const fr=m[2]!==undefined;let w=fr?m[2]:m[3];
+    if(!fr&&w.length>1&&w[0]==='-'){neg=true;w=w.slice(1)}
+    w=norm(w.replace(/"/g,'')).replace(/\s+/g,' ').trim();if(!w||w==='-')continue;
+    if(fr){(neg?P.N:si).push({w:w,vs:[w],fr:1});continue}
+    w.split(',').filter(Boolean).forEach(x=>(neg?P.N:si).push({w:x,vs:variantesQ(x)}))}
+  /* las palabras de relleno (de, con, la…) y las letras sueltas no cuentan, salvo que no haya otra cosa */
+  let f=si.filter(x=>x.fr||(!STOP_Q[x.w]&&(x.w.length>1||/\d/.test(x.w))));if(!f.length)f=si;
+  const vistas={};P.W=f.filter(x=>vistas[x.w]?false:(vistas[x.w]=1));
+  return P}
+function palabrasQ(q){return analizaQ(q).W}
+/* ¿Cuántas de las palabras están en el texto? -1 si tiene alguna de las que se quitan */
+function cuentaQ(t,P){if(P.N.some(x=>x.vs.some(v=>t.indexOf(v)>=0)))return -1;
+  let k=0;P.W.forEach(x=>{if(x.vs.some(v=>t.indexOf(v)>=0))k++});return k}
+/* Busca en una lista (para Trucos, Canales y Cocina): primero las que tienen todas las palabras y, aparte, las que tienen solo alguna */
+function buscaQ(L,q,txt,tit){const P=analizaQ(q),R={todas:[],alguna:[],P:P};
+  if(!P.W.length&&!P.N.length){R.todas=L;return R}
+  const K=new Map();
+  L.forEach(x=>{const k=cuentaQ(P.tit?norm(tit(x)):norm(txt(x)).replace(/\s+/g,' '),P);if(k<0)return;
+    if(k===P.W.length)R.todas.push(x);else if(k>0){R.alguna.push(x);K.set(x,k)}});
+  R.alguna.sort((a,b)=>K.get(b)-K.get(a));return R}
+/* Pinta los dos grupos con su cabecera (si no hay de «solo alguna», sin cabeceras) */
+function gruposQ(R,pinta,abre,cierra){
+  if(!R.alguna.length)return abre+R.todas.map(pinta).join('')+cierra;
+  return (R.todas.length?'<div class="qgrp">✅ Con todas las palabras <span>'+R.todas.length+'</span></div>'+abre+R.todas.map(pinta).join('')+cierra:'<div class="qgrp">Ninguna tiene todas las palabras</div>')+
+    '<div class="qgrp">🔸 Solo con alguna de las palabras <span>'+R.alguna.length+'</span></div>'+abre+R.alguna.map(pinta).join('')+cierra}
+/* 🔤 Botón T: pone o quita el t: del principio del cuadro (así botón y t: son lo mismo) */
+function qTit(id){const i=$(id);if(!i)return;const v=i.value;
+  i.value=QT_RE.test(v)?v.replace(QT_RE,''):'t:'+v.replace(/^\s+/,'');
+  i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()}
+function qSync(id){const i=$(id),b=$(id+'t');if(!i||!b)return;const on=QT_RE.test(i.value);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+  const x=$(id+'x');if(x)x.style.display=i.value?'':'none'}
+/* 🕘 Búsquedas recientes: al pinchar en el buscador vacío salen las 5 últimas (se guardan en este dispositivo, una lista por buscador) */
+const QREC_K='cook_busq_';let QREC_T=0;
+function qRecientes(id){try{return JSON.parse(localStorage.getItem(QREC_K+id)||'[]').filter(x=>typeof x==='string'&&x.trim())}catch(e){return []}}
+function qRecGuarda(id,L){try{localStorage.setItem(QREC_K+id,JSON.stringify(L.slice(0,5)))}catch(e){}}
+function qRecApunta(id,v){v=String(v||'').replace(/\s+/g,' ').trim();if(norm(v.replace(QT_RE,'')).length<2)return;
+  const P=analizaQ(v);if(!P.W.length&&!P.N.length)return;
+  let L=qRecientes(id);const u=L[0]&&norm(L[0]),n=norm(v);
+  if(u&&(n.indexOf(u)===0||u.indexOf(n)===0))L.shift();   /* seguías escribiendo la misma búsqueda: se queda la última versión */
+  L=L.filter(x=>norm(x)!==n);L.unshift(v);qRecGuarda(id,L)}
+function qRecPinta(id){const box=$(id+'r'),i=$(id);if(!box||!i)return;const L=qRecientes(id);
+  if(i.value.trim()||!L.length||document.activeElement!==i){box.className='qrec';box.innerHTML='';return}
+  box.innerHTML='<div class="qrt">🕘 Búsquedas recientes</div>'+L.map((x,k)=>'<div class="qri"><button type="button" class="qrq" data-qr="'+k+'">🔎 '+esc(x)+'</button><button type="button" class="qrx" data-qrx="'+k+'" title="Quitar de recientes">✕</button></div>').join('');
+  box.className='qrec on'}
+(function(){
+  const caja=e=>{const i=e.target;return i&&i.tagName==='INPUT'&&i.id&&i.parentNode&&i.parentNode.classList&&i.parentNode.classList.contains('qbox')?i:null};
+  document.addEventListener('focusin',e=>{const i=caja(e);if(i)qRecPinta(i.id)});
+  document.addEventListener('click',e=>{const i=caja(e);if(i)qRecPinta(i.id)});
+  document.addEventListener('input',e=>{const i=caja(e);if(!i)return;qSync(i.id);qRecPinta(i.id);clearTimeout(QREC_T);const v=i.value,id=i.id;QREC_T=setTimeout(()=>qRecApunta(id,v),1500)});
+  document.addEventListener('keydown',e=>{const i=caja(e);if(!i)return;if(e.key==='Enter')qRecApunta(i.id,i.value);if(e.key==='Escape'){const b=$(i.id+'r');if(b)b.className='qrec'}});
+  document.addEventListener('focusout',e=>{const i=caja(e);if(!i)return;qRecApunta(i.id,i.value);setTimeout(()=>qRecPinta(i.id),150)});
+  document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('.qrec'))e.preventDefault()});   /* que el buscador no pierda el foco */
+  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.qrec [data-qr],.qrec [data-qrx]');if(!b)return;e.stopPropagation();
+    const id=b.closest('.qrec').id.slice(0,-1),i=$(id);if(!i)return;const L=qRecientes(id);
+    if(b.dataset.qrx!==undefined){L.splice(+b.dataset.qrx,1);qRecGuarda(id,L);qRecPinta(id);return}
+    const v=L[+b.dataset.qr];if(!v)return;i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));qRecApunta(id,v);qRecPinta(id);i.focus()});
+})();
 let HLR=[],SELR=-1;
 /* Pinta en amarillo lo buscado: «cafe» marca «Café» */
 function mapaNorm(t){let n='';const ix=[];for(let i=0;i<t.length;i++){const c=norm(t[i]);for(let k=0;k<c.length;k++){n+=c[k];ix.push(i)}}return {n:n,ix:ix}}
@@ -417,21 +481,29 @@ function teclaRec(e){
   else if(k==='Enter'){e.preventDefault();aplicarQ();const T=tarjetasQ(),t=T[SELR]||(T.length===1?T[0]:null);
     if(t){e.target.blur();ir('ficha',+t.dataset.id)}}
   else if(k==='Escape'){e.preventDefault();e.stopPropagation();
-    if(SELR>=0){SELR=-1;marcarQ()}else if(F.q){F.q='';e.target.value='';const x=$('qx');if(x)x.style.display='none';listaRecetas(true)}}
+    if(SELR>=0){SELR=-1;marcarQ()}else if(F.q){F.q='';e.target.value='';qSync('q');listaRecetas(true)}}
 }
 (function(){const s=document.createElement('style');
   s.textContent='mark{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px}'+
    '.tarj{scroll-margin-top:72px;scroll-margin-bottom:84px}'+
    '.tarj.sel{background:#eaf2ff;box-shadow:0 0 0 2px #9cc0f5}.tarj.sel::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:#2f6fd6;z-index:2}'+
-   '.tarj .qd{display:block;font-size:12px;color:var(--soft);margin-top:2px;line-height:1.3}';
+   '.tarj .qd{display:block;font-size:12px;color:var(--soft);margin-top:2px;line-height:1.3}'+
+   '.qtit{flex:none;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-weight:700;padding:0 14px;cursor:pointer;white-space:nowrap}'+
+   '.qtit.on{background:var(--acc);border-color:var(--acc);color:#fff}@media (max-width:560px){.qtit .lg{display:none}.qtit{padding:0 15px;font-size:17px}}'+
+   '.qrec{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:30;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:6px;display:none}.qrec.on{display:block}'+
+   '.qrec .qrt{font-size:12px;color:var(--soft);padding:2px 8px 4px}.qrec .qri{display:flex;align-items:center;gap:6px;border-radius:8px}.qrec .qri:hover{background:#f6efe5}'+
+   '.qrec .qri button{background:none;border:0;cursor:pointer;text-align:left;padding:8px;font:inherit;color:inherit}.qrec .qrq{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.qrec .qrx{color:#a8998a;padding:4px 10px}'+
+   '.qgrp{font-size:13px;font-weight:600;color:var(--soft);margin:14px 2px 8px;text-transform:uppercase;letter-spacing:.03em}.qgrp:first-child{margin-top:4px}.qgrp span{background:#efe6da;border-radius:9px;padding:1px 7px;margin-left:4px;font-size:12px}';
   document.head.appendChild(s)})();
 /* Recetas ordenadas por nombre: se ordenan una sola vez cada vez que cambian */
 const COL=new Intl.Collator('es');let OR={a:null,n:-1,l:null};
 function ordenadas(){if(OR.a!==D.recetas||OR.n!==D.recetas.length)OR={a:D.recetas,n:D.recetas.length,l:D.recetas.slice().sort((a,b)=>COL.compare(String(a.nombre),String(b.nombre)))};return OR.l}
+/* Con varias palabras salen primero las recetas que las tienen todas y, en un grupo aparte (L.nTodas marca dónde empieza), las que tienen solo alguna */
 function filtrar(){
-  const W=palabrasQ(F.q);
+  const P=analizaQ(F.q),W=P.W,hayQ=W.length||P.N.length,c=W.length?recPorCod(P.q):null,K=new Map();
   const L=ordenadas().filter(r=>{
-    if(W.length){const c=recPorCod(F.q);if(c){if(c!==r)return false}else{const t=textoBusqueda(r);if(!W.every(x=>x.vs.some(v=>t.indexOf(v)>=0)))return false}}
+    if(c){if(c!==r)return false}
+    else if(hayQ){const k=cuentaQ(P.tit?tituloBusqueda(r):textoBusqueda(r),P);if(k<0||(W.length&&!k))return false;K.set(r,k)}
     if(F.grupo&&lista(r.grupos).indexOf(F.grupo)<0)return false;
     if(F.cocina&&r.cocina!==F.cocina)return false;
     if(F.aparato){const ms=hijos('metodos',r.id).map(m=>m.metodo).concat(lista(r.aparatos));if(ms.indexOf(F.aparato)<0)return false}
@@ -445,9 +517,13 @@ function filtrar(){
     if(F.inc&&!faltan(r).length)return false;
     return true;
   });
-  if(!W.length)return L;
-  const P=new Map();L.forEach(r=>P.set(r,puntosQ(r,W)));
-  return L.sort((a,b)=>P.get(b)-P.get(a)||COL.compare(String(a.nombre),String(b.nombre)));
+  L.nTodas=L.length;
+  if(!W.length||c)return L;
+  const S=new Map();L.forEach(r=>S.set(r,puntosQ(r,W)));
+  /* las que tienen todas delante; dentro de cada grupo, las que más palabras tienen y luego nombre > ingredientes > resto */
+  L.sort((a,b)=>(K.get(b)===W.length)-(K.get(a)===W.length)||K.get(b)-K.get(a)||S.get(b)-S.get(a)||COL.compare(String(a.nombre),String(b.nombre)));
+  L.nTodas=L.filter(r=>K.get(r)===W.length).length;
+  return L;
 }
 /* Contadores de los chips (grupos, momentos, por completar): una sola pasada, y solo si han cambiado las recetas */
 let CN={v:-1,a:null};
@@ -485,10 +561,9 @@ function listaRecetas(soloRes){
     G.map(g=>'<button class="chip'+(F.grupo===g?' on':'')+'" onclick="setF(\'grupo\',\''+esc(g)+'\')">'+(ICO_G[g]||'')+' '+esc(g)+' '+cnt(CT.g[g]||0)+'</button>').join('');
   $('chM').innerHTML='<span class="chlab">🕐 Momento</span>'+MOMS().map(m=>'<button class="chip'+(F.momento===m?' on':'')+'" onclick="setF(\'momento\',\''+esc(m)+'\')">'+(ICO_M[m]||'')+' '+esc(m)+' '+cnt(CT.m[m]||0)+'</button>').join('');
   const bInc=$('bInc');if(bInc)bInc.innerHTML='📝 Por completar '+cnt(CT.inc);
-  const W=palabrasQ(F.q);HLR=[].concat(...W.map(x=>x.vs));SELR=-1;
-  $('res').innerHTML='<p class="muted" style="margin:4px 0 10px">'+res.length+' receta'+(res.length===1?'':'s')+'</p>'+
-    (res.length?'<div class="grid">'+res.map(r=>{
-      const ci=W.length?coincideIng(r,W):[];
+  const PQ=analizaQ(F.q),W=PQ.W;HLR=[].concat(...W.map(x=>x.vs));SELR=-1;
+  const tarj=r=>{
+      const ci=W.length&&!PQ.tit?coincideIng(r,W):[];
       /* Si alguna palabra no está ni en el nombre ni en los ingredientes, enseño dónde está en la descripción */
       const nn=norm(r.nombre+' '+ci.join(' ')),fuera=W.filter(x=>!x.vs.some(v=>nn.indexOf(v)>=0));
       const td=fuera.length?trozoQ(r.descripcion,[].concat(...fuera.map(x=>x.vs))):'';
@@ -498,7 +573,9 @@ function listaRecetas(soloRes){
         '<div class="img">'+(r.foto?imgTarj(r.foto):icoReceta(r))+'</div>'+
         '<div class="t">'+chipCod(r)+verEtq(r)+(fl.length?'<span class="pend">📝 Por completar</span>':'')+'<b>'+hl(r.nombre,HLR)+'</b><small>'+[fmtMin(minTotal(r)),esc(r.dificultad),ms].filter(Boolean).join(' · ')+'</small>'+
         (ci.length?'<small style="display:block;color:var(--ok)">🥕 '+ci.slice(0,3).map(i=>hl(i,HLR)).join(', ')+'</small>':'')+
-        (td?'<span class="qd">📝 '+td+'</span>':'')+'</div></div>'}).join('')+'</div>'
+        (td?'<span class="qd">📝 '+td+'</span>':'')+'</div></div>'};
+  $('res').innerHTML='<p class="muted" style="margin:4px 0 10px">'+res.length+' receta'+(res.length===1?'':'s')+(PQ.tit?' · 🔤 buscando solo en los nombres':'')+'</p>'+
+    (res.length?gruposQ({todas:res.slice(0,res.nTodas),alguna:res.slice(res.nTodas)},tarj,'<div class="grid">','</div>')
      :'<div class="vacio">'+(D.recetas.length?'No hay recetas con esos filtros.':'Todavía no hay recetas.<br><br><button class="btn" onclick="ir(\'nueva\')">➕ Añadir la primera</button>')+'</div>');
 }
 function limpiarF(){Object.assign(F,{inc:false,q:'',grupo:'',momento:'',cocina:'',aparato:'',tiempo:'',dif:'',por:'',ver:'',hechas:false});listaRecetas()}
@@ -515,10 +592,9 @@ function vistaTrucos(soloRes){
   }
   const temas=[...new Set(trucos().map(t=>t.tema).filter(Boolean))].sort();
   $('chT').innerHTML='<button class="chip'+(!FT.tema?' on':'')+'" onclick="FT.tema=\'\';vistaTrucos(true)">Todos</button>'+temas.map(t=>'<button class="chip'+(FT.tema===t?' on':'')+'" onclick="FT.tema=FT.tema===this.dataset.t?\'\':this.dataset.t;vistaTrucos(true)" data-t="'+esc(t)+'">'+esc(t)+'</button>').join('');
-  const qs=norm(FT.q).split(/\s+/).filter(w=>w.length>1);
-  const L=trucos().filter(t=>{const n=norm([t.titulo,t.texto,t.tema,t.quien,t.donde].join(' '));return qs.every(w=>n.indexOf(w)>=0)&&(!FT.tema||t.tema===FT.tema)&&(!FT.quien||t.quien===FT.quien)})
-    .sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
-  $('resT').innerHTML='<p class="muted" style="margin:4px 0 10px">'+L.length+' truco'+(L.length===1?'':'s')+'</p>'+(L.length?L.map(tarjTruco).join(''):'<div class="vacio">'+(trucos().length?'No hay trucos con esos filtros.':'Aún no hay trucos. ¡Apunta el primero!')+'</div>');
+  const R=buscaQ(trucos().filter(t=>(!FT.tema||t.tema===FT.tema)&&(!FT.quien||t.quien===FT.quien)).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))),
+    FT.q,t=>[t.titulo,t.texto,t.tema,t.quien,t.donde].join(' '),t=>t.titulo),L=R.todas.concat(R.alguna);
+  $('resT').innerHTML='<p class="muted" style="margin:4px 0 10px">'+L.length+' truco'+(L.length===1?'':'s')+(R.P.tit?' · 🔤 solo en los títulos':'')+'</p>'+(L.length?gruposQ(R,tarjTruco,'',''):'<div class="vacio">'+(trucos().length?'No hay trucos con esos filtros.':'Aún no hay trucos. ¡Apunta el primero!')+'</div>');
 }
 function tarjTruco(t){const r=t.receta_id?rec(t.receta_id):null;
   return '<div class="panel truco"><b style="font-size:16px">💡 '+esc(t.titulo||'Truco')+'</b>'+(t.tema?' <span class="etq">'+esc(t.tema)+'</span>':'')+
@@ -565,13 +641,13 @@ function vistaCanales(soloRes){
   const C=D.canales,E=[...new Set(C.map(c=>c.estado).filter(Boolean))].sort();
   $('chC').innerHTML='<button class="chip'+(!FC.est?' on':'')+'" onclick="FC.est=\'\';vistaCanales(true)">Todos <span class="cnt">'+C.length+'</span></button>'+
     E.map(e=>'<button class="chip'+(FC.est===e?' on':'')+'" data-e="'+esc(e)+'" onclick="FC.est=FC.est===this.dataset.e?\'\':this.dataset.e;vistaCanales(true)">'+esc(e)+' <span class="cnt">'+C.filter(c=>c.estado===e).length+'</span></button>').join('');
-  const qs=norm(FC.q).split(/\s+/).filter(Boolean);
-  const L=C.filter(c=>{const t=norm([c.nombre,c.notas,c.url].join(' '));return qs.every(w=>t.indexOf(w)>=0)&&(!FC.est||c.estado===FC.est)})
-    .map(c=>({c:c,n:recDeCanal(c.nombre).length})).sort((a,b)=>b.n-a.n||COL.compare(String(a.c.nombre),String(b.c.nombre)));
+  const ord=l=>l.map(c=>({c:c,n:recDeCanal(c.nombre).length})).sort((a,b)=>b.n-a.n||COL.compare(String(a.c.nombre),String(b.c.nombre)));
+  const R0=buscaQ(C.filter(c=>!FC.est||c.estado===FC.est),FC.q,c=>[c.nombre,c.notas,c.url].join(' '),c=>c.nombre);
+  const R={todas:ord(R0.todas),alguna:R0.alguna.map(c=>({c:c,n:recDeCanal(c.nombre).length})),P:R0.P},L=R.todas.concat(R.alguna);
   /* Cocineros de tus recetas que aún no tienen canal en la lista */
   const sin=versiones().filter(v=>v!==MIA&&!canalObj(v));
   $('resC').innerHTML='<p class="muted" style="margin:4px 0 10px">'+L.length+' canal'+(L.length===1?'':'es')+'</p>'+
-    (L.length?'<div class="cgrid">'+L.map(x=>tarjCanal(x.c,x.n)).join('')+'</div>':'<div class="vacio">'+(C.length?'No hay canales con esos filtros.':'Aún no hay canales de cocina.<br><br><button class="btn" onclick="editarCanal()">➕ Añadir el primero</button>')+'</div>')+
+    (L.length?gruposQ(R,x=>tarjCanal(x.c,x.n),'<div class="cgrid">','</div>'):'<div class="vacio">'+(C.length?'No hay canales con esos filtros.':'Aún no hay canales de cocina.<br><br><button class="btn" onclick="editarCanal()">➕ Añadir el primero</button>')+'</div>')+
     (sin.length&&!FC.q&&!FC.est?'<div class="panel" style="margin-top:14px"><b>🎬 Cocineros de tus recetas sin canal</b><p class="muted" style="margin:4px 0 8px;font-size:13px">Tócalo para ponerle su enlace y tenerlo a mano.</p><div class="fila">'+
       sin.map(v=>'<button class="chip" data-v="'+esc(v)+'" onclick="editarCanal(\'\',this.dataset.v)">➕ '+esc(v)+' <span class="cnt">'+recDeCanal(v).length+'</span></button>').join('')+'</div></div>':'');
 }
@@ -1029,8 +1105,9 @@ function pintaPE(){
 /* Buscador del plan: igual que el de Recetas (palabras sueltas, singular/plural, resaltado en amarillo y teclado) */
 let PL_SEL=-1;const PL_MAX=10;
 function plBusca(){
-  const W=palabrasQ(PE.texto),vs=[].concat(...W.map(x=>x.vs));let L,cab='';PL_SEL=-1;
-  if(W.length){L=D.recetas.filter(r=>{const t=textoBusqueda(r);return W.every(x=>x.vs.some(v=>t.indexOf(v)>=0))});
+  const PQ=analizaQ(PE.texto),W=PQ.W,vs=[].concat(...W.map(x=>x.vs));let L,cab='';PL_SEL=-1;
+  /* aquí solo salen las que tienen todas las palabras (si no, al escribir algo libre como «sobras de pollo» siempre saldría alguna) */
+  if(W.length){const c=recPorCod(PQ.q);L=c?[c]:D.recetas.filter(r=>cuentaQ(PQ.tit?tituloBusqueda(r):textoBusqueda(r),PQ)===W.length);
     const P=new Map();L.forEach(r=>P.set(r,puntosQ(r,W)));
     L.sort((a,b)=>P.get(b)-P.get(a)||COL.compare(String(a.nombre),String(b.nombre)));
     cab=L.length?'<div class="muted" style="font-size:12px;margin-top:6px">Elige una receta (↓ ↑ y Enter). Si no eliges ninguna, se guarda tal cual lo has escrito.</div>':'<div class="muted" style="font-size:12px;margin-top:6px">No hay recetas con eso: se guardará como texto libre (Enter para guardar).</div>'}
@@ -1042,7 +1119,7 @@ function plBusca(){
     const ci=W.length?coincideIng(r,W):[],nn=norm(r.nombre+' '+ci.join(' ')),fuera=W.filter(x=>!x.vs.some(v=>nn.indexOf(v)>=0));
     const enN=norm(r.nombre),ciF=ci.filter(i=>W.some(x=>!x.vs.some(v=>enN.indexOf(v)>=0)&&x.vs.some(v=>norm(i).indexOf(v)>=0)));
     const td=fuera.length?trozoQ(r.descripcion,[].concat(...fuera.map(x=>x.vs))):'';
-    return '<button class="plr" data-id="'+r.id+'" onclick="leePE();PE.receta_id='+r.id+';pintaPE()">'+hl(nomVer(r),vs)+' <small class="muted">'+[fmtMin(minTotal(r)),favsDe(r.id).map(p=>AVATAR[p]||'').join('')].filter(Boolean).join(' · ')+'</small>'+
+    return '<button class="plr" data-id="'+r.id+'" onclick="leePE();PE.receta_id='+r.id+';pintaPE()"><small class="rcod">'+codR(r)+'</small>'+hl(nomVer(r),vs)+' <small class="muted">'+[fmtMin(minTotal(r)),favsDe(r.id).map(p=>AVATAR[p]||'').join('')].filter(Boolean).join(' · ')+'</small>'+
       (ciF.length?'<small class="plx" style="color:var(--ok)">🥕 '+ciF.slice(0,3).map(i=>hl(i,vs)).join(', ')+'</small>':'')+
       (td?'<small class="plx muted">📝 '+td+'</small>':'')+'</button>'}).join('')+
     (L.length>PL_MAX?'<div class="muted" style="font-size:12px;margin-top:4px">…y '+(L.length-PL_MAX)+' más: sigue escribiendo para afinar.</div>':'');
@@ -1174,12 +1251,11 @@ function vistaCocina(soloRes){
     return '<button class="chip'+(FQ.estado===s[0]?' on':'')+'" onclick="FQ.estado=FQ.estado===\''+s[0]+'\'?\'\':\''+s[0]+'\';vistaCocina(true)">'+s[1]+' '+s[2]+' '+cnt(n)+'</button>'}).join('');
   const T=FQ.clase?tiposDe(FQ.clase):tiposDe('Aparato').concat(tiposDe('Utensilio'));
   $('fTE').innerHTML='<select onchange="FQ.tipo=this.value;vistaCocina(true)"><option value="">🏷️ Tipo</option>'+T.filter(t=>E0.some(e=>e.tipo===t)).map(t=>'<option'+(FQ.tipo===t?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select>';
-  const qs=norm(FQ.q).split(/\s+/).filter(w=>w.length>1);
-  const L=E0.filter(e=>{const n=norm([e.nombre,e.tipo,e.marca,e.modelo,e.ubicacion,e.tienda,e.notas].join(' '));
-    return qs.every(w=>n.indexOf(w)>=0)&&(!FQ.clase||e.clase===FQ.clase)&&(!FQ.tipo||e.tipo===FQ.tipo)&&(FQ.estado?(e.estado||'tengo')===FQ.estado:vivo(e))})
-    .sort((a,b)=>String(a.clase).localeCompare(String(b.clase))||String(a.nombre).localeCompare(String(b.nombre),'es'));
+  const R=buscaQ(E0.filter(e=>(!FQ.clase||e.clase===FQ.clase)&&(!FQ.tipo||e.tipo===FQ.tipo)&&(FQ.estado?(e.estado||'tengo')===FQ.estado:vivo(e)))
+    .sort((a,b)=>String(a.clase).localeCompare(String(b.clase))||String(a.nombre).localeCompare(String(b.nombre),'es')),
+    FQ.q,e=>[e.nombre,e.tipo,e.marca,e.modelo,e.ubicacion,e.tienda,e.notas].join(' '),e=>e.nombre),L=R.todas.concat(R.alguna);
   $('resE').innerHTML='<p class="muted" style="margin:4px 0 10px">'+L.length+' '+(L.length===1?'cosa':'cosas')+(FQ.estado?'':' <small>(las que ya no tenéis están en 📦)</small>')+'</p>'+
-    (L.length?'<div class="grid">'+L.map(tarjEq).join('')+'</div>':'<div class="vacio">'+(E0.length?'No hay nada con esos filtros.':'Todavía no habéis apuntado nada.<br><br><button class="btn" onclick="editarEq()">➕ Añadir el primero</button>')+'</div>');
+    (L.length?gruposQ(R,tarjEq,'<div class="grid">','</div>'):'<div class="vacio">'+(E0.length?'No hay nada con esos filtros.':'Todavía no habéis apuntado nada.<br><br><button class="btn" onclick="editarEq()">➕ Añadir el primero</button>')+'</div>');
 }
 function tarjEq(e){const s=estadoEq(e),n=recetasDeEq(e).length,g=garantiaEq(e);
   return '<div class="tarj" onclick="verEq('+e.id+')">'+((e.estado||'tengo')!=='tengo'?'<span class="fav">'+s[1]+'</span>':'')+
