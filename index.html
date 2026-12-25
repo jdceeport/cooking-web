@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<script>/*build:1797240599*/(function(){try{var B="1797240599";fetch(location.pathname,{cache:"no-cache"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/\/\*build:(\d+)\*\//);if(m&&m[1]!==B&&sessionStorage.getItem("cook_rec")!==m[1]){sessionStorage.setItem("cook_rec",m[1]);location.reload()}}).catch(function(){})}catch(e){}})();</script>
+<script>/*build:1798199478*/(function(){try{var B="1798199478";if("serviceWorker" in navigator)return;fetch(location.pathname,{cache:"no-cache"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/\/\*build:(\d+)\*\//);if(m&&m[1]!==B&&sessionStorage.getItem("cook_rec")!==m[1]){sessionStorage.setItem("cook_rec",m[1]);location.reload()}}).catch(function(){})}catch(e){}})();</script>
 <link rel="preconnect" href="https://drive.google.com">
 <link rel="preconnect" href="https://lh3.googleusercontent.com" crossorigin>
 <title>Cooking</title>
@@ -142,11 +142,12 @@ h2.tit{font-family:Georgia,serif;font-size:24px;margin:0 0 4px}
 .entrada{position:fixed;inset:0;z-index:200;background:#f7f3ec;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 .entrada h1{margin:0;font-size:24px;color:#2a2420;font-family:Georgia,serif}.entrada p{margin:0;color:#7b6f64;max-width:340px;line-height:1.5}
 .entrada .google{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e7ddd0;border-radius:12px;padding:12px 20px;font-weight:600;font-size:15px;box-shadow:0 2px 8px #0001;cursor:pointer}
+#redbar{display:none;position:sticky;z-index:4;background:#fff4d6;color:#6b4e00;font-size:13px;line-height:1.35;padding:6px 12px;text-align:center;cursor:pointer}#redbar.on{display:block}
 .entrada .sec{background:none;border:1px solid #e7ddd0;border-radius:10px;padding:8px 14px;cursor:pointer}
 </style>
 <script src="supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
-<script src="servidor.js?v=f5664b93"></script>
-<script src="arranque.js?v=f5664b93"></script>
+<script src="servidor.js?v=74514f7f"></script>
+<script src="arranque.js?v=74514f7f"></script>
 </head>
 <body>
 <div class="entrada" id="entrada"><div style="font-size:54px">🍳</div><h1>Cooking</h1><p>Cargando…</p></div>
@@ -186,14 +187,14 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 const lista=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean);
-const HOY=()=>new Date().toISOString().slice(0,10);
+const HOY=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
 /* Llamadas al servidor. MUT/PEND cuentan las que escriben: si hay alguna en vuelo, un refresco de fondo no pisa los datos */
 let MUT=0,PEND=0;const SOLO_LEE=['getAllJson','urlApp','getCanales'];
-function run(fn,...args){const w=SOLO_LEE.indexOf(fn)<0;if(w){MUT++;PEND++}
-  return SERVIDOR.llamar(fn,args).then(r=>{if(w){PEND--;guardaCache()}return r},e=>{if(w)PEND--;throw e})}
+function run(fn,...args){return SERVIDOR.llamar(fn,args)}
 function abrir(html){$('caja').innerHTML=html;$('modal').classList.add('on')}
-function cerrar(){$('modal').classList.remove('on')}
+function cerrar(){$('modal').classList.remove('on');alVolverAPintar(60)}
+function txtCompra(x){return x&&x.espera?'🛒 Apuntado: se añadirá a la lista en cuanto haya conexión':'🛒 '+([x.nuevos?x.nuevos+(x.nuevos===1?' nuevo':' nuevos'):'',x.reactivados?x.reactivados+(x.reactivados===1?' vuelto a la lista':' vueltos a la lista'):'',x.yaEstaban?x.yaEstaban+(x.yaEstaban===1?' ya estaba':' ya estaban'):''].filter(Boolean).join(', ')||'Añadido')}
 function cfgL(k){return lista(D.config[k])}
 /* Índices: se rehacen solos cuando cambia la tabla, así buscar una receta o sus ingredientes no recorre todo cada vez */
 const IX={},VACIO=[];
@@ -202,7 +203,7 @@ function ix(t,ordenar){const a=D[t]||VACIO;let c=IX[t];
     if(ordenar)m.forEach(l=>l.sort((p,q)=>(+p.orden||0)-(+q.orden||0)));c=IX[t]={a:a,n:a.length,m:m}}
   return c.m}
 let RC={a:null,n:-1,m:null};
-function rec(id){const a=D.recetas;if(RC.a!==a||RC.n!==a.length){const m=new Map();for(let i=0;i<a.length;i++){const k=String(a[i].id);if(!m.has(k))m.set(k,a[i])}RC={a:a,n:a.length,m:m}}return RC.m.get(String(id))}
+function rec(id){const a=D.recetas;if(RC.a!==a||RC.n!==a.length){const m=new Map();for(let i=0;i<a.length;i++){const k=String(a[i].id);if(!m.has(k))m.set(k,a[i])}RC={a:a,n:a.length,m:m}}return RC.m.get(String(id))||(window.SERVIDOR&&SERVIDOR.real?RC.m.get(String(SERVIDOR.real(id))):undefined)}
 function hijos(t,id){return ix(t,true).get(String(id))||VACIO}
 function notasDe(id){return ix('notas').get(String(id))||VACIO}
 function minTotal(r){return +r.t_total||((+r.t_prep||0)+(+r.t_coc||0))}
@@ -231,8 +232,9 @@ function faltan(r){const f=[];
   if(!lista(r.grupos).length)f.push('grupo');
   return f}
 /* 🔢 Código de cada receta, como en Mis Tareas (T-342): R-141. Es su id de la hoja, no cambia nunca */
-function codR(r){return r&&r.id?'R-'+r.id:''}
-function chipCod(r){return r&&r.id?'<span class="rcod" role="button" title="Código de la receta: tócalo para copiarlo" onclick="event.stopPropagation();copiaCod(\''+codR(r)+'\')">'+codR(r)+'</span>':''}
+function provis(r){return !!r&&+r.id>=1e15}   /* aún sin número: se lo da la base de datos al enviarse */
+function codR(r){return r&&r.id?(provis(r)?'R-…':'R-'+r.id):''}
+function chipCod(r){return r&&r.id?'<span class="rcod" role="button" title="Código de la receta: tócalo para copiarlo" onclick="event.stopPropagation();'+(provis(r)?'toast(\'El número se le pone solo al enviarse\')':'copiaCod(\''+codR(r)+'\')')+'">'+codR(r)+'</span>':''}
 function copiaCod(c){(navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).then(()=>toast('📋 '+c+' copiado')).catch(()=>toast(c))}
 /* «R-141», «r141» o «141» a secas: la receta con ese código */
 function recPorCod(q){const m=String(q||'').trim().match(/^r?-?\s*(\d+)$/i);return m?rec(m[1]):null}
@@ -280,40 +282,25 @@ function nomVer(r){const rep=D.recetas.some(x=>x.id!==r.id&&norm(x.nombre).trim(
 /* Los datos se guardan también en el móvil: al abrir la app se ve todo al instante y, mientras tanto,
    se pregunta al servidor si hay algo nuevo (si no hay nada nuevo, ni siquiera se vuelve a descargar). */
 let VERD='',ULTC=0,OCULTA=0,VC=0,GC=0;
-function leeCache(){try{const s=localStorage.getItem('cook_cache2');if(!s)return null;const c=JSON.parse(s);return c&&c.d&&Array.isArray(c.d.recetas)?c:null}catch(e){return null}}
-function guardaCache(){clearTimeout(GC);GC=setTimeout(()=>{try{const s=JSON.stringify({ver:VERD,d:D},(k,v)=>k.charAt(0)==='_'?undefined:v);if(s.length<4500000)localStorage.setItem('cook_cache2',s)}catch(e){}},1200)}
+
+function guardaCache(){}
 function entrar(){if(!YO||cfgL('personas').indexOf(YO)<0){elegirYo(true);return false}pintaYo();return true}
-/* Vuelve a pintar lo que se ve, sin molestar si alguien está escribiendo o hay una ventana abierta */
+/* Vuelve a pintar lo que se ve, sin molestar si alguien está escribiendo o hay una ventana abierta (REPT: queda pendiente para cuando termine) */
+let REPT=0;
+function alVolverAPintar(ms){if(REPT)setTimeout(()=>{if(REPT)repinta()},ms)}
+document.addEventListener('focusout',()=>alVolverAPintar(200));document.addEventListener('pointerup',()=>alVolverAPintar(600));
 function repinta(){
-  if($('modal').classList.contains('on')||$('cocina').classList.contains('on')||VISTA==='editor'||document.querySelector('#main .who'))return;
+  REPT=0;if(VISTA==='editor'||document.querySelector('#main .who'))return;
+  if($('modal').classList.contains('on')||$('cocina').classList.contains('on')||(typeof DRG!=='undefined'&&DRG.c)){REPT=1;return}
+  if(VISTA==='ficha'&&rec(ACTUAL)&&firmaF(ACTUAL)===FIRMA)return;   /* lo que ha cambiado no es de esta receta */
   const a=document.activeElement,escribiendo=a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT'||a.isContentEditable);
   if(VISTA==='lista'&&$('res'))listaRecetas(true);
   else if(VISTA==='trucos'&&$('resT'))vistaTrucos(true);
   else if(VISTA==='cocina'&&$('resE'))vistaCocina(true);
   else if(VISTA==='canales'&&$('resC'))vistaCanales(true);
-  else if(!escribiendo)pintar()}
-/* Pide los datos al servidor. Devuelve 'igual' (nada nuevo), 'nuevo' o 'tarde' (hubo un guardado mientras tanto: no se pisa) */
-function traer(){
-  const m=MUT;
-  return run('getAllJson',VERD).then(txt=>{const x=JSON.parse(txt);
-    if(PEND>0||MUT!==m)return 'tarde';
-    VERD=x.ver||'';ULTC=Date.now();
-    if(x.igual)return 'igual';
-    aplicar(x.d);guardaCache();return 'nuevo'})}
-function cargar(despues){
-  const t=setTimeout(()=>{if(!window.RECETAS_OK)$('main').innerHTML='<div class="vacio">Está tardando más de la cuenta…<br><br><button class="btn" onclick="location.reload()">🔄 Recargar</button></div>'},20000);
-  const c=leeCache();let pintado=false;
-  if(c){aplicar(c.d);VERD=c.ver||'';window.RECETAS_OK=1;clearTimeout(t);if(entrar())(despues||pintar)();pintado=true}
-  setTimeout(()=>traeCanales().then(()=>{if(VISTA==='canales'&&$('resC'))vistaCanales(true)}).catch(()=>{}),1500);
-  traer().then(r=>{clearTimeout(t);window.RECETAS_OK=1;
-    if(!pintado){if(entrar())(despues||pintar)();return}
-    if(r==='nuevo'){if(!YO||cfgL('personas').indexOf(YO)<0){if(!document.querySelector('#main .who'))elegirYo(true)}else repinta()}
-  }).catch(e=>{clearTimeout(t);if(!pintado)errorPantalla(e);else toast('⚠️ Sin conexión con el servidor: se muestra lo último guardado')});
-}
-/* Al volver a la app tras un rato, se mira en segundo plano si alguien de la familia ha cambiado algo */
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){OCULTA=Date.now();return}
-  if(window.RECETAS_OK&&OCULTA&&Date.now()-OCULTA>20000&&Date.now()-ULTC>20000)traer().then(r=>{if(r==='nuevo')repinta()}).catch(()=>{})});
+  else if(escribiendo)REPT=1;
+  else{const y=scrollY;pintar();if(scrollY!==y)window.scrollTo(0,y)}}
+
 function errorPantalla(e){window.RECETAS_OK=1;$('main').innerHTML='<div class="panel"><b>⚠️ Error</b><div class="muted" style="margin:8px 0">'+esc(e&&e.message||e)+'</div><button class="btn" onclick="location.reload()">🔄 Reintentar</button></div>'}
 /* Recibe datos del servidor: tablas enteras o solo lo que ha cambiado (una receta, sus ingredientes, una foto…) */
 function aplicar(d){
@@ -711,8 +698,12 @@ function cantTxt(i,f){const q=parseQ(i.cantidad);const u=i.unidad&&i.unidad!=='u
 function metodosDe(id){return hijos('metodos',id)}
 function pasosDe(id,m){return hijos('pasos',id).filter(p=>!p.metodo||!m||p.metodo===m)}
 
+/* Todo lo que se ve en la ficha: si no ha cambiado, no se repinta */
+let FIRMA='';
+function firmaF(id){const r=rec(id),T=(D.trucos||[]).filter(t=>String(t.receta_id)===String(id));
+  return JSON.stringify([r,hijos('ingredientes',id),hijos('metodos',id),hijos('pasos',id),hijos('fotos',id),notasDe(id),T,D.equipo,D.canales],(k,v)=>k.charAt(0)==='_'?undefined:v)}
 function ficha(id){
-  const r=rec(id);if(!r)return ir('lista');
+  const r=rec(id);if(!r)return ir('lista');id=r.id;
   if(RAC_ID!==id||!RAC){RAC=+r.raciones||0;RAC_ID=id}
   ACTUAL=id;VISTA='ficha';
   const ms=metodosDe(id);if(!ms.some(m=>m.metodo===MET))MET=ms[0]?ms[0].metodo:'';
@@ -753,7 +744,7 @@ function ficha(id){
    sec(9,'Información nutricional',(r.kcal||r.proteinas||r.nutri_nota)?'<div class="fila">'+(r.kcal?'<span class="etq">🔥 '+esc(r.kcal)+' kcal</span>':'')+(r.proteinas?'<span class="etq">💪 '+esc(r.proteinas)+' g proteína</span>':'')+'</div>'+(r.nutri_nota?'<div class="muted" style="margin-top:6px;font-size:13px">'+esc(r.nutri_nota)+'</div>':''):'')+
    '<div class="panel" id="s10"><h3><span class="n">10</span>Notas personales</h3><div id="notL"></div></div>'+
    '<p class="muted" style="font-size:13px">'+(r.fuente?'Fuente: '+esc(r.fuente):'')+(r.actualizado&&r.actualizado!==r.creado?(r.fuente?' · ':'')+'Última modificación '+esc(fechaEs(r.actualizado)):'')+'</p>';
-  pintaIng();pintaPasos();pintaNotas();pintaNav();
+  pintaIng();pintaPasos();pintaNotas();pintaNav();FIRMA=firmaF(id);
 }
 /* Volver al planning en la misma semana y a la misma altura */
 function volverPlan(){const y=PL.y||0;DESDE='';VISTA='plan';pintar();setTimeout(()=>window.scrollTo(0,y),0)}
@@ -864,7 +855,7 @@ function enviarCompra(id){
   if(!items.length)return cerrar();
   $('bCmp').disabled=true;$('bCmp').textContent='Añadiendo…';
   run('enviarALista',items,nomVer(r),YO).then(x=>{cerrar();
-    toast('🛒 '+[x.nuevos?x.nuevos+' nuevos':'',x.reactivados?x.reactivados+' vueltos a la lista':'',x.yaEstaban?x.yaEstaban+' ya estaban':''].filter(Boolean).join(', '))})
+    toast(txtCompra(x))})
    .catch(e=>{cerrar();toast('Error: '+(e.message||e))});
 }
 
@@ -896,7 +887,7 @@ function temporizador(min){
 }
 function avisar(){toast('⏰ ¡Tiempo!');try{navigator.vibrate&&navigator.vibrate([400,200,400,200,400])}catch(e){}
   try{const A=new (window.AudioContext||window.webkitAudioContext)();[0,.5,1].forEach(s=>{const o=A.createOscillator(),g=A.createGain();o.frequency.value=880;o.connect(g);g.connect(A.destination);g.gain.value=.25;o.start(A.currentTime+s);o.stop(A.currentTime+s+.3)})}catch(e){}}
-function salirCocina(){$('cocina').classList.remove('on');document.body.style.overflow='';try{CK.lock&&CK.lock.release()}catch(e){}}
+function salirCocina(){$('cocina').classList.remove('on');alVolverAPintar(60);document.body.style.overflow='';try{CK.lock&&CK.lock.release()}catch(e){}}
 
 /* ---------- visor con zoom ---------- */
 let Z={s:1,x:0,y:0,w:0,h:0};
@@ -1201,7 +1192,7 @@ function enviarCompraPlan(){
   $('bCmp').disabled=true;$('bCmp').textContent='Añadiendo…';
   const hoy=fISO(new Date());
   run('enviarALista',items,PC_TIT,YO).then(x=>{
-    toast('🛒 '+[x.nuevos?x.nuevos+' nuevos':'',x.reactivados?x.reactivados+' vueltos a la lista':'',x.yaEstaban?x.yaEstaban+' ya estaban':''].filter(Boolean).join(', '));
+    toast(txtCompra(x));
     return run('guardarPlan',PC_IDS.map(id=>({id:id,compra:hoy})))})
    .then(pl=>{if(pl)D.plan=pl;cerrar();if(VISTA==='plan')vistaPlan()})
    .catch(e=>{cerrar();toast('Error: '+(e.message||e))});
@@ -1594,7 +1585,6 @@ function parsearReceta(txt){
   return {lnk:urls.map(u=>({t:ytId(u)?'Vídeo':'',u:u})),r:r,ing:ing.length?ing:[{bloque:'',cantidad:'',unidad:'',ingrediente:'',nota:''}],met:met2,pas:pas.length?pas:[{metodo:'',texto:''}]};
 }
 window.APPS_OK.push('App3');
-arrancarWeb(()=>cargar());
 </script>
 
 <style>

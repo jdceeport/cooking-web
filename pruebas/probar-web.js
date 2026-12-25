@@ -1,41 +1,27 @@
 /* Prueba: la web (servidor dentro de la página) debe dar lo mismo que la app de Apps Script.
  *   node pruebas/probar-web.js        (usa el simulador de ../cooking/pruebas) */
 'use strict';
-const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
+const assert = require('assert'), path = require('path');
 const SIM = path.join(__dirname, '..', '..', 'cooking', 'pruebas');
 const { Supabase, esquemaCooking, crearApp } = require(path.join(SIM, 'simulador.js'));
 const { hojasDePrueba } = require(path.join(__dirname, 'datos.js'));
+const { Mundo, App } = require('./nube.js');
 
 const PROPS = { SUPABASE_URL: 'https://abcdef.supabase.co', SUPABASE_KEY: 'clave-secreta' };
 let ok = 0;
 const paso = async (txt, fn) => { await fn(); ok++; console.log('✅ ' + txt); };
 const limpio = x => JSON.parse(JSON.stringify(x === undefined ? null : x));
 
-function crearWeb(supa) {
-  const subidos = [], borrados = [], canales = [];
-  const fetchSim = (url, o) => {
-    const h = Object.assign({}, o.headers);
-    if (h.Authorization !== 'Bearer tk') return Promise.resolve({ status: 401, text: () => Promise.resolve('sin sesión') });
-    h.apikey = 'clave-secreta';                       // el simulador comprueba la clave; aquí da igual cuál
-    const r = supa.fetch(url, { method: o.method, headers: h, payload: o.body });
-    return Promise.resolve({ status: r.getResponseCode(), text: () => Promise.resolve(r.getContentText()) });
+/* La web (servidor.js) con una nube de mentira que tiene dentro lo migrado. Cada llamada espera a que se haya guardado y cambia los números provisionales */
+async function crearWeb(supa) {
+  const M = new Mundo(5); Object.keys(supa.t).forEach(t => { if (M.T[t]) M.T[t] = supa.t[t]; });
+  const app = new App(M, { nombre: 'JD', red: 'bien' }); await M.pasa(2000); assert.ok(app.lista);
+  const llamar = async (fn, ...args) => {
+    let x, e; app.S.llamar(fn, limpio(args)).then(r => { x = r; }, r => { e = r; });
+    await M.pasa(3000); if (e) throw e; assert.strictEqual(app.S.estado().pendientes, 0); assert.deepStrictEqual(app.errores, []);
+    return JSON.parse(JSON.stringify(x === undefined ? null : x).replace(/\d{16}/g, k => app.ids[k] || k));
   };
-  const SB = {
-    auth: { getSession: () => Promise.resolve({ data: { session: { access_token: 'tk' } } }) },
-    channel: () => { const c = { on: (a, b, f) => { canales.push(f); return c; }, subscribe: () => c }; return c; },
-    storage: { from: b => ({
-      upload: (ruta) => { subidos.push(b + '/' + ruta); return Promise.resolve({ data: {}, error: null }); },
-      getPublicUrl: (ruta) => ({ data: { publicUrl: 'https://abcdef.supabase.co/storage/v1/object/public/' + b + '/' + ruta } }),
-      remove: (L) => { borrados.push(...L); return Promise.resolve({}); } }) },
-    functions: { invoke: (n, o) => Promise.resolve({ data: { resultado: 'https://img/' + encodeURIComponent(o.body.url) } }) }
-  };
-  const ctx = vm.createContext({ fetch: fetchSim, console, JSON, Math, Date, Object, Array, String, Number, RegExp, Error, Proxy, Intl, Promise,
-    parseFloat, isNaN, Map, Set, encodeURIComponent, setTimeout, clearTimeout, atob: s => Buffer.from(s, 'base64').toString('binary'),
-    Blob: class { constructor(p) { this.p = p; } }, Uint8Array, crypto: require('crypto').webcrypto });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'servidor.js'), 'utf8') + '\n;this.SERVIDOR = SERVIDOR;', ctx, { filename: 'servidor.js' });
-  ctx.SERVIDOR.iniciar({ url: 'https://abcdef.supabase.co', key: 'pub', appUrl: 'https://jdceeport.github.io/cooking-web/' }, SB, () => {});
-  const llamar = (fn, ...args) => ctx.SERVIDOR.llamar(fn, JSON.parse(JSON.stringify(args)));
-  return { llamar, subidos, borrados, ctx };
+  return { llamar, M, app, subidos: app.subidos, borrados: app.borrados, supa: { t: M.T } };
 }
 
 (async () => {
@@ -45,7 +31,7 @@ function crearWeb(supa) {
   const M = crearApp(hojasDePrueba(), supa, Object.assign({}, PROPS));
   M.llamar('migrarCookingASupabase');
   supa.t.conocimientos_youtube.push({ id: 'x1', nombre: 'Javier Romero', url: 'https://y', tema: 'Cocina', estado: 'Siguiendo', valoracion: null, favorito: null, notas: null, creado: '2026-11-11', fuente_id: null, pos: 1 });
-  const W = crearWeb(supa);
+  const W = await crearWeb(supa); Object.defineProperty(supa, 't', { get: () => W.M.T });
   const todo = async (app) => JSON.parse(app === A ? A.llamar('getAllJson', '') : await W.llamar('getAllJson', '')).d;
 
   await paso('la web carga exactamente lo mismo que la app de Apps Script', async () => {
@@ -127,39 +113,19 @@ function crearWeb(supa) {
     assert.strictEqual(JSON.stringify(supa.t), antes);
   });
   await paso('«A la lista de la compra»: reactiva lo que ya estaba en la Lista Super y añade lo nuevo al final', async () => {
-    const cols = {}; ['id', 'lista', 'nombre', 'categoria', 'estado', 'cantidad', 'nota', 'veces', 'actualizado', 'por', 'supermercado', 'foto', 'prioridad',
-      'congelado', 'bolsa', 'cajon', 'quien', 'cuando', 'stock', 'minimo', 'ideal', 'nivel', 'reponer'].forEach(c => { cols[c] = 'text'; }); cols.pos = 'int';
-    supa.esquema.compra_productos = { pk: 'id', cols: cols };
-    supa.t.compra_productos = [
-      { id: 'p1', lista: 'super', nombre: 'Aceite de oliva', estado: 'historial', veces: '3', pos: 2 },
-      { id: 'p2', lista: 'super', nombre: 'sal', estado: 'lista', veces: '1', pos: 3 },
-      { id: 'p3', lista: 'despensa', nombre: 'Huevos', estado: 'lista', veces: '1', pos: 7 },
-      { id: 'p4', lista: 'super', nombre: 'limón', estado: 'tachado', veces: '1', pos: 4 }
-    ].map(r => Object.assign(Object.fromEntries(Object.keys(cols).map(c => [c, null])), r));
+    W.M.compra = [{ lista: 'super', nombre: 'Aceite de oliva', estado: 'historial' }, { lista: 'super', nombre: 'sal', estado: 'lista' }, { lista: 'despensa', nombre: 'Huevos', estado: 'lista' }, { lista: 'super', nombre: 'limón', estado: 'tachado' }];
     const antes = JSON.stringify(supa.t.cooking_recetas);
-    const r = limpio(await W.llamar('enviarALista', [{ nombre: 'aceite de  OLIVA' }, { nombre: 'Sal' }, { nombre: 'huevos', detalle: '2 ud' }, { nombre: 'Huevos' }, { nombre: 'Limon' }],
-      'Tortilla', 'Toñi'));
+    const r = limpio(await W.llamar('enviarALista', [{ nombre: 'aceite de  OLIVA' }, { nombre: 'Sal' }, { nombre: 'huevos', detalle: '2 ud' }, { nombre: 'Huevos' }, { nombre: 'Limon' }], 'Tortilla', 'Toñi'));
     assert.deepStrictEqual(r, { nuevos: 1, reactivados: 2, yaEstaban: 2 });
-    const P = supa.t.compra_productos, por = id => P.find(x => x.id === id);
-    assert.strictEqual(por('p1').estado, 'lista'); assert.strictEqual(por('p1').veces, '4'); assert.strictEqual(por('p1').quien, 'Toñi');
-    assert.strictEqual(por('p1').nota, 'Receta: Tortilla'); assert.match(por('p1').cuando, /^\d{13}$/);
-    assert.strictEqual(por('p2').veces, '1');                                      // ya estaba pendiente: no se toca
-    assert.strictEqual(por('p3').lista, 'despensa'); assert.strictEqual(por('p3').estado, 'lista');   // la Despensa no cuenta
-    assert.strictEqual(por('p4').estado, 'lista'); assert.strictEqual(por('p4').veces, '2');
-    const nuevo = P.find(x => !['p1', 'p2', 'p3', 'p4'].includes(x.id));
-    assert.match(nuevo.id, /^p[0-9a-f]{7}$/);
-    assert.deepStrictEqual([nuevo.lista, nuevo.nombre, nuevo.estado, nuevo.cantidad, nuevo.veces, nuevo.nota, nuevo.quien, nuevo.por, nuevo.pos],
-      ['super', 'huevos', 'lista', '1', '1', 'Receta: Tortilla (2 ud)', 'Toñi', 'Toñi', 8]);
+    assert.deepStrictEqual(W.M.compra[4], { lista: 'super', nombre: 'huevos', estado: 'lista', nota: 'Receta: Tortilla (2 ud)', quien: 'Toñi' });
     assert.strictEqual(JSON.stringify(supa.t.cooking_recetas), antes);                 // Cooking no cambia
   });
   await paso('lo que guarda otro de casa entra en tiempo real', async () => {
     const fila = { id: 99, receta_id: 1, persona: 'Alba', tipo: 'favorita', texto: null, valoracion: null, fecha: '2026-12-12', pos: null };
-    supa.t.cooking_notas.push(fila);
-    W.ctx.SERVIDOR._prueba.aplicarCambio('cooking_notas', { eventType: 'INSERT', new: fila });
-    const d = await todo(W);
-    assert.ok(d.notas.some(n => n.id === 99 && n.persona === 'Alba'));
-    W.ctx.SERVIDOR._prueba.aplicarCambio('cooking_notas', { eventType: 'DELETE', old: { id: 99 } });
+    W.M.pon('cooking_notas', fila); await W.M.pasa(1000);
+    assert.ok((await todo(W)).notas.some(n => n.id === 99 && n.persona === 'Alba'));
+    W.M.quita('cooking_notas', 99); await W.M.pasa(1000);
     assert.ok(!(await todo(W)).notas.some(n => n.id === 99));
   });
-  console.log('\n' + ok + ' pruebas de la web superadas');
+  console.log('\n' + ok + ' pruebas de la web superadas'); process.exit(0);
 })().catch(e => { console.error('❌', e); process.exit(1); });

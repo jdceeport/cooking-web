@@ -3,7 +3,7 @@
      Si la hay, se guardan primero sus archivos y después la página (nunca queda a medias) y se avisa a la app.
    - Las fotos de las recetas también se guardan (dos tamaños), para verlas en la cocina sin conexión.
    - Los datos (Supabase) no pasan por aquí: los guarda servidor.js en IndexedDB. */
-var CACHE = 'pruebacook-v1', FOTOS = 'pruebacook-fotos-v1';
+var CACHE = 'cooking-v1', FOTOS = 'cooking-fotos-v1';
 var BASE = new URL('./', self.location.href).href;
 var ARCHIVOS = /(?:src|href)="((?:supabase|servidor|arranque)\.js[^"]*|icon\.svg|manifest\.json)"/g;
 var numero = function (t) { var m = t.match(/\/\*build:(\d+)\*\//); return m ? m[1] : ''; };
@@ -32,7 +32,7 @@ function actualiza() {
 self.addEventListener('install', function (e) { self.skipWaiting(); e.waitUntil(actualiza()); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k.indexOf('pruebacook-') === 0 && k !== CACHE && k !== FOTOS; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(ks.filter(function (k) { return k.indexOf('cooking-') === 0 && k !== CACHE && k !== FOTOS; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 /* ---------- 📷 Fotos ----------
